@@ -1,11 +1,154 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import "./styles.css";
 import { initializeSite } from "./siteInteractions.js";
+import AdminPanel from "./components/AdminPanel.tsx";
+
+const DEFAULT_SLOTS = {
+  hero: {
+    id: "hero",
+    label: "Hero Section Photo",
+    section: "Hero",
+    description: "Primary right-column visual displayed above the fold.",
+    recommendedAspect: "4:3 or 16:10 landscape",
+    url: "/assets/hero-meeting.jpg",
+    alt: "Professionals meeting in a contemporary glass-walled office in warm natural light",
+    objectPosition: "center",
+    mediaId: null,
+    isCustom: false,
+    defaultUrl: "/assets/hero-meeting.jpg",
+    defaultAlt: "Professionals meeting in a contemporary glass-walled office in warm natural light",
+    defaultObjectPosition: "center",
+    updatedAt: null,
+  },
+  sustainability: {
+    id: "sustainability",
+    label: "Sustainability & ESG Banner",
+    section: "Our Commitment",
+    description: "Full-width banner background behind the ESG commitment message.",
+    recommendedAspect: "16:6 wide landscape",
+    url: "/assets/sustainability-tea-estate.jpg",
+    alt: "Mist rolling over green tea plantations in the Sri Lankan highlands",
+    objectPosition: "center 62%",
+    mediaId: null,
+    isCustom: false,
+    defaultUrl: "/assets/sustainability-tea-estate.jpg",
+    defaultAlt: "Mist rolling over green tea plantations in the Sri Lankan highlands",
+    defaultObjectPosition: "center 62%",
+    updatedAt: null,
+  },
+  about: {
+    id: "about",
+    label: "About Nova Team Photo",
+    section: "About Nova",
+    description: "Left-column photography alongside the About Nova narrative.",
+    recommendedAspect: "4:3 landscape",
+    url: "/assets/about-team.jpg",
+    alt: "A diverse team collaborating around a laptop in a bright office",
+    objectPosition: "center",
+    mediaId: null,
+    isCustom: false,
+    defaultUrl: "/assets/about-team.jpg",
+    defaultAlt: "A diverse team collaborating around a laptop in a bright office",
+    defaultObjectPosition: "center",
+    updatedAt: null,
+  },
+  philosophy: {
+    id: "philosophy",
+    label: "Philosophy Leaf Detail",
+    section: "Our Philosophy",
+    description: "Left panel botanical image in the Philosophy banner.",
+    recommendedAspect: "3:4 or 1:1",
+    url: "/assets/leaf-detail.jpg",
+    alt: "Morning dew glistening on a vibrant green leaf",
+    objectPosition: "center",
+    mediaId: null,
+    isCustom: false,
+    defaultUrl: "/assets/leaf-detail.jpg",
+    defaultAlt: "Morning dew glistening on a vibrant green leaf",
+    defaultObjectPosition: "center",
+    updatedAt: null,
+  },
+};
+
+function isAdminLocation() {
+  return (
+    window.location.pathname === "/admin" ||
+    window.location.pathname.startsWith("/admin/") ||
+    window.location.hash === "#/admin"
+  );
+}
+
+function safeImageSrc(url, fallback) {
+  if (!url) return fallback;
+  if (url.startsWith("/assets/") || url.startsWith("/api/media/")) return url;
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol === "https:" || parsed.protocol === "http:") {
+      return parsed.toString();
+    }
+  } catch {
+    // Ignore malformed URLs
+  }
+  return fallback;
+}
 
 export default function App() {
+  const [isAdmin, setIsAdmin] = useState(isAdminLocation);
+  const [siteSlots, setSiteSlots] = useState(DEFAULT_SLOTS);
+
   useEffect(() => {
-    return initializeSite();
+    let active = true;
+    fetch("/api/site-images")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (active && data?.slots) {
+          setSiteSlots((prev) => ({ ...prev, ...data.slots }));
+        }
+      })
+      .catch(() => {
+        // Keep default bundled assets if offline
+      });
+    return () => {
+      active = false;
+    };
   }, []);
+
+  useEffect(() => {
+    const syncRoute = () => setIsAdmin(isAdminLocation());
+    window.addEventListener("popstate", syncRoute);
+    window.addEventListener("hashchange", syncRoute);
+    return () => {
+      window.removeEventListener("popstate", syncRoute);
+      window.removeEventListener("hashchange", syncRoute);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (isAdmin) return undefined;
+    return initializeSite();
+  }, [isAdmin]);
+
+  function openAdminPanel() {
+    window.history.pushState(null, "", "/admin");
+    setIsAdmin(true);
+    window.scrollTo(0, 0);
+  }
+
+  function exitAdminPanel() {
+    window.history.pushState(null, "", "/");
+    setIsAdmin(false);
+    window.scrollTo(0, 0);
+  }
+
+  if (isAdmin) {
+    return (
+      <AdminPanel
+        initialSlots={siteSlots}
+        onSlotsUpdated={(nextSlots) => setSiteSlots(nextSlots)}
+        onExitAdmin={exitAdminPanel}
+      />
+    );
+  }
 
   return (
     <>
@@ -241,7 +384,12 @@ export default function App() {
           {"\n"}
           <div className={"hero-media"} id={"heroMedia"}>
             {"\n"}
-            <img src={"/assets/hero-meeting.jpg"} alt={"Professionals meeting in a contemporary glass-walled office in warm natural light"} fetchpriority={"high"} />
+            <img
+              src={safeImageSrc(siteSlots.hero.url, DEFAULT_SLOTS.hero.url)}
+              alt={siteSlots.hero.alt || DEFAULT_SLOTS.hero.alt}
+              style={{ objectPosition: siteSlots.hero.objectPosition || "center" }}
+              fetchpriority={"high"}
+            />
             {"\n"}
             <div className={"hero-panel"} id={"heroPanel"}>
               {"\n"}
@@ -475,7 +623,12 @@ export default function App() {
           {"\n"}
           <div className={"sustain-banner"} data-reveal={""}>
             {"\n"}
-            <img src={"/assets/sustainability-tea-estate.jpg"} alt={"Mist rolling over green tea plantations in the Sri Lankan highlands"} loading={"lazy"} />
+            <img
+              src={safeImageSrc(siteSlots.sustainability.url, DEFAULT_SLOTS.sustainability.url)}
+              alt={siteSlots.sustainability.alt || DEFAULT_SLOTS.sustainability.alt}
+              style={{ objectPosition: siteSlots.sustainability.objectPosition || "center 62%" }}
+              loading={"lazy"}
+            />
             {"\n"}
             <div className={"sustain-copy"}>
               {"\n"}
@@ -517,7 +670,12 @@ export default function App() {
           {"\n"}
           <div className={"about-media"} data-reveal={""}>
             {"\n"}
-            <img src={"/assets/about-team.jpg"} alt={"A diverse team collaborating around a laptop in a bright office"} loading={"lazy"} />
+            <img
+              src={safeImageSrc(siteSlots.about.url, DEFAULT_SLOTS.about.url)}
+              alt={siteSlots.about.alt || DEFAULT_SLOTS.about.alt}
+              style={{ objectPosition: siteSlots.about.objectPosition || "center" }}
+              loading={"lazy"}
+            />
             {"\n"}
             <p className={"about-quote"}>
               {"“Progress happens when people have the right support.”"}
@@ -761,7 +919,12 @@ export default function App() {
           <div className={"philosophy-banner"} data-reveal={""}>
             {"\n"}
             <div className={"leaf"}>
-              <img src={"/assets/leaf-detail.jpg"} alt={"Morning dew glistening on a vibrant green leaf"} loading={"lazy"} />
+              <img
+                src={safeImageSrc(siteSlots.philosophy.url, DEFAULT_SLOTS.philosophy.url)}
+                alt={siteSlots.philosophy.alt || DEFAULT_SLOTS.philosophy.alt}
+                style={{ objectPosition: siteSlots.philosophy.objectPosition || "center" }}
+                loading={"lazy"}
+              />
             </div>
             {"\n"}
             <div className={"philosophy-copy"}>
@@ -1134,6 +1297,16 @@ export default function App() {
               {"\n"}
               <a href={"#contact"}>
                 {"Contact"}
+              </a>
+              {"\n"}
+              <a
+                href={"/admin"}
+                onClick={(e) => {
+                  e.preventDefault();
+                  openAdminPanel();
+                }}
+              >
+                {"Admin Panel"}
               </a>
               {"\n"}
             </div>
