@@ -31,11 +31,20 @@ interface AssetsFetcher {
 }
 
 export interface Env {
-  NOVA_MEDIA_BUCKET: R2Bucket;
+  novaadvisory?: R2Bucket;
+  NOVA_MEDIA_BUCKET?: R2Bucket;
   ASSETS: AssetsFetcher;
   ADMIN_PASSCODE?: string;
   SESSION_SECRET?: string;
   R2_PUBLIC_URL?: string;
+}
+
+function getBucket(env: Env): R2Bucket {
+  const bucket = env.novaadvisory ?? env.NOVA_MEDIA_BUCKET;
+  if (!bucket) {
+    throw new Error("R2 bucket binding is not configured");
+  }
+  return bucket;
 }
 
 type SiteSlotId = "hero" | "sustainability" | "about" | "philosophy";
@@ -314,7 +323,7 @@ async function getSigningSecret(env: Env): Promise<string> {
   const fromEnv = env.SESSION_SECRET?.trim();
   if (fromEnv && fromEnv.length >= 16) return fromEnv;
 
-  const existing = await env.NOVA_MEDIA_BUCKET.get(SESSION_SECRET_KEY);
+  const existing = await getBucket(env).get(SESSION_SECRET_KEY);
   if (existing) {
     const stored = (await existing.text()).trim();
     if (stored.length >= 32) return stored;
@@ -322,7 +331,7 @@ async function getSigningSecret(env: Env): Promise<string> {
 
   const randomBytes = crypto.getRandomValues(new Uint8Array(32));
   const generated = toHex(randomBytes);
-  await env.NOVA_MEDIA_BUCKET.put(SESSION_SECRET_KEY, generated, {
+  await getBucket(env).put(SESSION_SECRET_KEY, generated, {
     httpMetadata: { contentType: "text/plain" },
   });
   return generated;
@@ -407,7 +416,7 @@ function createDefaultManifest(): MediaManifest {
 }
 
 async function loadManifest(env: Env): Promise<MediaManifest> {
-  const obj = await env.NOVA_MEDIA_BUCKET.get(MANIFEST_KEY);
+  const obj = await getBucket(env).get(MANIFEST_KEY);
   if (!obj) return createDefaultManifest();
   try {
     const parsed = JSON.parse(await obj.text()) as Partial<MediaManifest>;
@@ -433,7 +442,7 @@ async function loadManifest(env: Env): Promise<MediaManifest> {
 }
 
 async function saveManifest(env: Env, manifest: MediaManifest): Promise<void> {
-  await env.NOVA_MEDIA_BUCKET.put(MANIFEST_KEY, JSON.stringify(manifest, null, 2), {
+  await getBucket(env).put(MANIFEST_KEY, JSON.stringify(manifest, null, 2), {
     httpMetadata: { contentType: "application/json" },
   });
 }
@@ -511,12 +520,13 @@ function buildSafeMediaKey(originalName: string, ext: string): string {
   return `media/${Date.now()}-${unique}-${slug}.${ext}`;
 }
 
-function getStorageInfo() {
+function getStorageInfo(env: Env) {
+  const bindingName = env.novaadvisory ? "novaadvisory" : "NOVA_MEDIA_BUCKET";
   return {
     driver: "r2-binding",
-    bucketName: "NOVA_MEDIA_BUCKET",
+    bucketName: bindingName,
     r2Configured: true,
-    bindingName: "NOVA_MEDIA_BUCKET",
+    bindingName,
   };
 }
 
@@ -547,7 +557,7 @@ export default {
         if (!safeKey || safeKey.startsWith("_meta/")) {
           return jsonResponse({ error: "Media not found" }, 404);
         }
-        const obj = await env.NOVA_MEDIA_BUCKET.get(safeKey);
+        const obj = await getBucket(env).get(safeKey);
         if (!obj) {
           return jsonResponse({ error: "Media not found" }, 404);
         }
@@ -564,7 +574,7 @@ export default {
       // GET /api/admin/status
       if (pathname === "/api/admin/status" && request.method === "GET") {
         const envPass = env.ADMIN_PASSCODE?.trim();
-        const storedAuth = envPass ? null : await env.NOVA_MEDIA_BUCKET.get(AUTH_KEY);
+        const storedAuth = envPass ? null : await getBucket(env).get(AUTH_KEY);
         const authHeader = request.headers.get("Authorization");
         const authenticated =
           Boolean(authHeader && authHeader.startsWith("Bearer ")) &&
@@ -575,7 +585,7 @@ export default {
             configuredViaEnv: Boolean(envPass),
             needsSetup: !envPass && !storedAuth,
             authenticated,
-            storage: getStorageInfo(),
+            storage: getStorageInfo(env),
           },
           200,
           { "Cache-Control": "no-store" }
@@ -595,7 +605,7 @@ export default {
             400
           );
         }
-        const existing = await env.NOVA_MEDIA_BUCKET.get(AUTH_KEY);
+        const existing = await getBucket(env).get(AUTH_KEY);
         if (existing) {
           return jsonResponse({ error: "Admin access is already configured." }, 409);
         }
@@ -607,12 +617,12 @@ export default {
           hash: toHex(derived),
           createdAt: new Date().toISOString(),
         };
-        await env.NOVA_MEDIA_BUCKET.put(AUTH_KEY, JSON.stringify(record), {
+        await getBucket(env).put(AUTH_KEY, JSON.stringify(record), {
           httpMetadata: { contentType: "application/json" },
           onlyIf: { etagDoesNotMatch: "*" },
         });
         const token = await issueSessionToken(env);
-        return jsonResponse({ token, storage: getStorageInfo() }, 201);
+        return jsonResponse({ token, storage: getStorageInfo(env) }, 201);
       }
 
       // POST /api/admin/login
@@ -627,10 +637,10 @@ export default {
             return jsonResponse({ error: "Invalid admin passcode or password." }, 401);
           }
           const token = await issueSessionToken(env);
-          return jsonResponse({ token, storage: getStorageInfo() });
+          return jsonResponse({ token, storage: getStorageInfo(env) });
         }
 
-        const storedObj = await env.NOVA_MEDIA_BUCKET.get(AUTH_KEY);
+        const storedObj = await getBucket(env).get(AUTH_KEY);
         if (!storedObj) {
           return jsonResponse({ error: "Admin password setup is required first." }, 409);
         }
@@ -641,7 +651,7 @@ export default {
           return jsonResponse({ error: "Invalid admin passcode or password." }, 401);
         }
         const token = await issueSessionToken(env);
-        return jsonResponse({ token, storage: getStorageInfo() });
+        return jsonResponse({ token, storage: getStorageInfo(env) });
       }
 
       // Protected admin routes below
@@ -655,7 +665,7 @@ export default {
           {
             slots: buildResolvedSlots(env, manifest),
             media: buildMediaList(env, manifest),
-            storage: getStorageInfo(),
+            storage: getStorageInfo(env),
           },
           200,
           { "Cache-Control": "no-store" }
@@ -692,7 +702,7 @@ export default {
         }
 
         const key = buildSafeMediaKey(fileEntry.name || `image.${detected.ext}`, detected.ext);
-        await env.NOVA_MEDIA_BUCKET.put(key, bytes, {
+        await getBucket(env).put(key, bytes, {
           httpMetadata: {
             contentType: detected.mime,
             cacheControl: "public, max-age=31536000, immutable",
@@ -783,7 +793,7 @@ export default {
               );
             }
             nextKey = buildSafeMediaKey(fileEntry.name || `image.${detected.ext}`, detected.ext);
-            await env.NOVA_MEDIA_BUCKET.put(nextKey, bytes, {
+            await getBucket(env).put(nextKey, bytes, {
               httpMetadata: {
                 contentType: detected.mime,
                 cacheControl: "public, max-age=31536000, immutable",
@@ -816,7 +826,7 @@ export default {
           await saveManifest(env, manifest);
 
           if (nextKey !== current.key) {
-            await env.NOVA_MEDIA_BUCKET.delete(current.key).catch(() => {});
+            await getBucket(env).delete(current.key).catch(() => {});
           }
 
           const mediaList = buildMediaList(env, manifest);
@@ -843,7 +853,7 @@ export default {
           }
 
           await saveManifest(env, manifest);
-          await env.NOVA_MEDIA_BUCKET.delete(target.key);
+          await getBucket(env).delete(target.key);
           return jsonResponse({
             slots: buildResolvedSlots(env, manifest),
             media: buildMediaList(env, manifest),

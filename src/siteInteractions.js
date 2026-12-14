@@ -8,29 +8,27 @@ gsap.registerPlugin(ScrollTrigger);
 // Interactions adapted from the supplied HTML website.
 export function initializeSite(){
   "use strict";
-  var reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   var lenis = null;
-  var tickerCallback = null;
   var gsapCtx = null;
 
   /* Momentum scrolling (Lenis) */
-  if(!reduced){
-    lenis = new Lenis({
-      lerp: 0.085,
-      smoothWheel: true,
-      wheelMultiplier: 0.95,
-      touchMultiplier: 1.5
-    });
-  }
+  lenis = new Lenis({
+    lerp: 0.065,
+    smoothWheel: true,
+    syncTouch: true,
+    wheelMultiplier: 1,
+    touchMultiplier: 1.4,
+    autoRaf: true,
+    respectReducedMotion: false
+  });
+  lenis.on("scroll", ScrollTrigger.update);
 
   /* Header state */
   var header = document.getElementById("siteHeader");
   function onScroll(){ header.classList.toggle("scrolled", window.scrollY > 24); }
-  if(lenis){
-    lenis.on("scroll", function(e){
-      header.classList.toggle("scrolled", e.scroll > 24);
-    });
-  }
+  lenis.on("scroll", function(e){
+    header.classList.toggle("scrolled", e.scroll > 24);
+  });
   window.addEventListener("scroll", onScroll, {passive:true}); onScroll();
 
   /* Mobile menu */
@@ -169,7 +167,7 @@ export function initializeSite(){
                "&body=" + encodeURIComponent(body);
     feedback.className = "form-feedback show";
     feedback.textContent = "Your email app is opening with your message addressed to hello@novaadvisory.lk — just press send there to complete your enquiry. If nothing opens, email us directly at hello@novaadvisory.lk.";
-    window.setTimeout(function(){ window.location.href = href; }, reduced ? 0 : 450);
+    window.setTimeout(function(){ window.location.href = href; }, 450);
     window.setTimeout(function(){
       submitBtn.disabled = false;
       submitBtn.innerHTML = submitHTML;
@@ -186,9 +184,8 @@ export function initializeSite(){
     var target = document.querySelector(href);
     if(!target) return;
     e.preventDefault();
-    lenis.scrollTo(target, {
-      offset: href === "#home" ? 0 : -104,
-      duration: 1.25
+    lenis.scrollTo(href === "#home" ? 0 : target, {
+      duration: 1.3
     });
   }
   var anchorLinks = document.querySelectorAll('a[href^="#"]');
@@ -200,56 +197,52 @@ export function initializeSite(){
     ScrollTrigger.refresh();
   }
 
-  if(!reduced){
-    if(lenis){
-      lenis.on("scroll", ScrollTrigger.update);
-      tickerCallback = function(time){ lenis.raf(time * 1000); };
-      gsap.ticker.add(tickerCallback);
-      gsap.ticker.lagSmoothing(0);
-    }
+  gsapCtx = gsap.context(function(){
+    gsap.from("[data-hero]", {y:34, opacity:0, duration:.95, stagger:.12, ease:"power3.out", delay:.1, clearProps:"transform,opacity"});
+    gsap.from("#heroMedia img", {scale:1.08, duration:1.6, ease:"power2.out", clearProps:"transform"});
+    gsap.from("#heroPanel", {
+      y:26,
+      opacity:0,
+      duration:.9,
+      ease:"power3.out",
+      delay:.75,
+      onComplete: function(){
+        gsap.to("#heroPanel", {y:-8, duration:2.6, ease:"sine.inOut", yoyo:true, repeat:-1});
+      }
+    });
 
-    gsapCtx = gsap.context(function(){
-      gsap.from("[data-hero]", {y:34, opacity:0, duration:.95, stagger:.12, ease:"power3.out", delay:.1, clearProps:"transform,opacity"});
-      gsap.from("#heroMedia img", {scale:1.08, duration:1.6, ease:"power2.out", clearProps:"transform"});
-      gsap.from("#heroPanel", {y:26, opacity:0, duration:.9, ease:"power3.out", delay:.75});
-      gsap.to("#heroPanel", {y:-8, duration:2.6, ease:"sine.inOut", yoyo:true, repeat:-1, delay:1.8});
-
-      gsap.utils.toArray("[data-reveal]").forEach(function(el){
-        gsap.from(el, {
-          y:36,
-          opacity:0,
-          duration:.9,
-          ease:"power3.out",
-          clearProps:"transform,opacity",
-          scrollTrigger:{
-            trigger:el,
-            start:"top 88%",
-            once:true
-          }
-        });
-      });
-
-      gsap.to("#timelineProgress", {
-        width:"96%",
-        duration:1.6,
-        ease:"power2.inOut",
+    gsap.utils.toArray("[data-reveal]").forEach(function(el){
+      gsap.from(el, {
+        y:36,
+        opacity:0,
+        duration:.9,
+        ease:"power3.out",
+        clearProps:"transform,opacity",
         scrollTrigger:{
-          trigger:"#timeline",
-          start:"top 78%",
+          trigger:el,
+          start:"top 92%",
           once:true
         }
       });
     });
 
-    window.addEventListener("load", onLoadRefresh);
-    if(document.fonts && document.fonts.ready){
-      document.fonts.ready.then(onLoadRefresh);
-    }
-    ScrollTrigger.refresh();
-  } else {
-    var prog = document.getElementById("timelineProgress");
-    if(prog) prog.style.width = "96%";
+    gsap.to("#timelineProgress", {
+      width:"96%",
+      duration:1.6,
+      ease:"power2.inOut",
+      scrollTrigger:{
+        trigger:"#timeline",
+        start:"top 82%",
+        once:true
+      }
+    });
+  });
+
+  window.addEventListener("load", onLoadRefresh);
+  if(document.fonts && document.fonts.ready){
+    document.fonts.ready.then(onLoadRefresh);
   }
+  ScrollTrigger.refresh();
 
   return function cleanup(){
     window.removeEventListener("scroll", onScroll);
@@ -266,7 +259,6 @@ export function initializeSite(){
     [nameEl, emailEl, msgEl].forEach(function(el){ el.removeEventListener("input", onFieldInput); });
     form.removeEventListener("submit", onFormSubmit);
     anchorLinks.forEach(function(link){ link.removeEventListener("click", onAnchorClick); });
-    if(tickerCallback) gsap.ticker.remove(tickerCallback);
     if(gsapCtx) gsapCtx.revert();
     if(lenis) lenis.destroy();
   };

@@ -137,6 +137,7 @@ export class R2MediaBinding {
     const globalRef = globalThis as Record<string, unknown>;
     const binding =
       injectedBucket ??
+      (globalRef.novaadvisory as CloudflareR2BucketBinding | undefined) ??
       (globalRef.NOVA_MEDIA_BUCKET as CloudflareR2BucketBinding | undefined) ??
       (globalRef.__R2_BUCKET__ as CloudflareR2BucketBinding | undefined) ??
       null;
@@ -147,7 +148,7 @@ export class R2MediaBinding {
       this.driver = "r2-binding";
       this.workerBucket = binding;
       this.s3Client = null;
-      this.bucketName = process.env.R2_BUCKET_NAME?.trim() || "NOVA_MEDIA_BUCKET";
+      this.bucketName = process.env.R2_BUCKET_NAME?.trim() || "novaadvisory";
       return;
     }
 
