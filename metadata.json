@@ -1,0 +1,8 @@
+{
+  "name": "Nova Advisory Partners",
+  "description": "Business consultancy, training & development and Sustainability & ESG advisory from Maharagama, Sri Lanka. Clarity for what's next.",
+  "request": "Migrate and run Nova Advisory Partners web app in AI Studio",
+  "capabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

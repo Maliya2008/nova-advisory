@@ -4,7 +4,7 @@ import { initializeSite } from "./siteInteractions.js";
 
 export default function App() {
   useEffect(() => {
-    initializeSite();
+    return initializeSite();
   }, []);
 
   return (
@@ -970,7 +970,7 @@ export default function App() {
           {"\n"}
           <div className={"form-card"} data-reveal={""}>
             {"\n"}
-            <form id={"contactForm"} action={"mailto:hello@novaadvisory.lk"} method={"get"} novalidate={true}>
+            <form id={"contactForm"} action={"mailto:hello@novaadvisory.lk"} method={"get"} noValidate={true}>
               {"\n"}
               <div className={"form-row"}>
                 {"\n"}
