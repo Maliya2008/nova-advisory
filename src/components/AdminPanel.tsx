@@ -132,7 +132,7 @@ export default function AdminPanel({
   const [authError, setAuthError] = useState<string | null>(null);
   const [authSubmitting, setAuthSubmitting] = useState(false);
 
-  const [activeTab, setActiveTab] = useState<"slots" | "library" | "requests">("slots");
+  const [activeTab, setActiveTab] = useState<"requests" | "slots" | "library">("requests");
   const [slots, setSlots] = useState<Record<SiteSlotId, ResolvedSiteSlot>>(initialSlots);
   const [media, setMedia] = useState<MediaAssetItem[]>([]);
   const [requests, setRequests] = useState<ContactRequestItem[]>([]);
@@ -696,7 +696,7 @@ export default function AdminPanel({
               </svg>
               <span>
                 <span className="word">nova</span>
-                <span className="sub">media studio</span>
+                <span className="sub">admin panel</span>
               </span>
             </a>
             <span className="admin-r2-badge" title={storageLabel}>
@@ -705,6 +705,15 @@ export default function AdminPanel({
           </div>
 
           <div className="admin-topbar-actions">
+            {token && activeTab !== "requests" && (
+              <button
+                type="button"
+                className="btn lime admin-btn-sm"
+                onClick={() => setActiveTab("requests")}
+              >
+                Inquiries ({newRequestCount > 0 ? `${newRequestCount} new` : requests.length})
+              </button>
+            )}
             <button type="button" className="btn ghost admin-btn-sm" onClick={onExitAdmin}>
               ← View Live Site
             </button>
@@ -734,14 +743,14 @@ export default function AdminPanel({
           <div className="admin-auth-card">
             <p className="eyebrow">{needsSetup ? "First-Run Setup" : "Admin Sign In"}</p>
             <h1>
-              {needsSetup ? "Claim your admin password" : "Manage site images"}
+              {needsSetup ? "Claim your admin password" : "Inquiries & site control"}
             </h1>
             <p className="admin-auth-sub">
               {needsSetup
-                ? "Create an admin password to protect uploads, edits, and deletions in Cloudflare R2. You can also override this anytime via ADMIN_PASSCODE in Secrets."
+                ? "Create an admin password to access client inquiries and protect uploads, edits, and deletions in Cloudflare R2. You can also override this anytime via ADMIN_PASSCODE in Secrets."
                 : configuredViaEnv
-                  ? "Enter the configured ADMIN_PASSCODE to upload, edit, or swap website imagery."
-                  : "Enter your admin password to upload, edit, or swap website imagery."}
+                  ? "Enter the configured ADMIN_PASSCODE to review client inquiries and manage website imagery."
+                  : "Enter your admin password to review client inquiries and manage website imagery."}
             </p>
 
             <form
@@ -792,8 +801,8 @@ export default function AdminPanel({
                 {authSubmitting
                   ? "Verifying…"
                   : needsSetup
-                    ? "Save Password & Open Studio"
-                    : "Sign In to Media Studio"}
+                    ? "Save Password & Open Admin Panel"
+                    : "Sign In to Admin Panel"}
               </button>
             </form>
           </div>
@@ -801,18 +810,28 @@ export default function AdminPanel({
           <>
             <div className="admin-hero-bar">
               <div>
-                <p className="eyebrow">Content & Admin Control</p>
+                <p className="eyebrow">Admin Workspace</p>
                 <h1>
-                  {activeTab === "requests" ? "Client Enquiries" : "Site Images & R2 Library"}
+                  {activeTab === "requests" ? "Client Inquiries" : "Site Images & R2 Library"}
                 </h1>
                 <p className="admin-lead">
                   {activeTab === "requests"
-                    ? "Review incoming consultation requests from the website, update follow-up status, and keep internal team notes."
+                    ? "Review incoming consultation requests from the website, update follow-up status, and reply directly to clients."
                     : "Upload, organize, edit, or replace any photograph on Nova Advisory Partners. Changes publish immediately to the live website."}
                 </p>
               </div>
 
               <div className="admin-tabs" role="tablist" aria-label="Admin sections">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === "requests"}
+                  className={`admin-tab ${activeTab === "requests" ? "active" : ""}`}
+                  onClick={() => setActiveTab("requests")}
+                >
+                  Inquiries ({requests.length}
+                  {newRequestCount > 0 ? ` · ${newRequestCount} new` : ""})
+                </button>
                 <button
                   type="button"
                   role="tab"
@@ -831,17 +850,56 @@ export default function AdminPanel({
                 >
                   R2 Media Library ({media.length})
                 </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={activeTab === "requests"}
-                  className={`admin-tab ${activeTab === "requests" ? "active" : ""}`}
-                  onClick={() => setActiveTab("requests")}
-                >
-                  Enquiries ({requests.length}
-                  {newRequestCount > 0 ? ` · ${newRequestCount} new` : ""})
-                </button>
               </div>
+            </div>
+
+            <div className="admin-summary-strip" aria-label="Quick navigation overview">
+              <button
+                type="button"
+                className={`admin-summary-card ${newRequestCount > 0 ? "has-unread" : ""} ${activeTab === "requests" && requestStatusFilter === "new" ? "selected" : ""}`}
+                onClick={() => {
+                  setActiveTab("requests");
+                  setRequestStatusFilter("new");
+                }}
+              >
+                <span className="admin-summary-label">New Inquiries</span>
+                <strong className="admin-summary-value">{newRequestCount}</strong>
+                <span className="admin-summary-hint">
+                  {newRequestCount > 0 ? "Needs review" : "All caught up"}
+                </span>
+              </button>
+              <button
+                type="button"
+                className={`admin-summary-card ${activeTab === "requests" && requestStatusFilter === "all" ? "selected" : ""}`}
+                onClick={() => {
+                  setActiveTab("requests");
+                  setRequestStatusFilter("all");
+                }}
+              >
+                <span className="admin-summary-label">All Inquiries</span>
+                <strong className="admin-summary-value">{requests.length}</strong>
+                <span className="admin-summary-hint">Open full inbox</span>
+              </button>
+              <button
+                type="button"
+                className={`admin-summary-card ${activeTab === "slots" ? "selected" : ""}`}
+                onClick={() => setActiveTab("slots")}
+              >
+                <span className="admin-summary-label">Site Image Slots</span>
+                <strong className="admin-summary-value">
+                  {slotList.filter((s) => s.isCustom).length}/{slotList.length}
+                </strong>
+                <span className="admin-summary-hint">Custom R2 placements</span>
+              </button>
+              <button
+                type="button"
+                className={`admin-summary-card ${activeTab === "library" ? "selected" : ""}`}
+                onClick={() => setActiveTab("library")}
+              >
+                <span className="admin-summary-label">R2 Media Library</span>
+                <strong className="admin-summary-value">{media.length}</strong>
+                <span className="admin-summary-hint">Stored assets</span>
+              </button>
             </div>
 
             {!storageInfo?.r2Configured && (
@@ -1149,7 +1207,7 @@ export default function AdminPanel({
                 )}
               </section>
             ) : activeTab === "requests" ? (
-              <section aria-label="Incoming client enquiries">
+              <section aria-label="Incoming client inquiries">
                 <div className="admin-library-toolbar">
                   <input
                     type="search"
@@ -1170,7 +1228,7 @@ export default function AdminPanel({
                           {status === "all"
                             ? "All"
                             : status === "new"
-                              ? "New"
+                              ? `New (${newRequestCount})`
                               : status === "reviewed"
                                 ? "Reviewed"
                                 : "Archived"}
@@ -1192,12 +1250,12 @@ export default function AdminPanel({
                   <div className="admin-empty-state">
                     <h2>
                       {requests.length === 0
-                        ? "No enquiries received yet"
-                        : "No matching enquiries"}
+                        ? "No inquiries received yet"
+                        : "No matching inquiries"}
                     </h2>
                     <p>
                       {requests.length === 0
-                        ? "Consultation messages submitted from the website contact form will appear here."
+                        ? "Consultation messages submitted from the website contact form will appear right here."
                         : "Try clearing your search term or switching the status filter."}
                     </p>
                   </div>
@@ -1205,10 +1263,13 @@ export default function AdminPanel({
                   <div className="admin-requests-list">
                     {filteredRequests.map((item) => {
                       const isBusy = busyRequestId === item.id;
-                      const replySubject = `Re: Consultation enquiry${item.interest ? ` — ${item.interest}` : ""}`;
+                      const replySubject = `Re: Consultation inquiry${item.interest ? ` — ${item.interest}` : ""}`;
                       const replyHref = `mailto:${encodeURIComponent(item.email)}?subject=${encodeURIComponent(replySubject)}`;
                       return (
-                        <article key={item.id} className="admin-request-card">
+                        <article
+                          key={item.id}
+                          className={`admin-request-card ${item.status === "new" ? "is-new" : ""}`}
+                        >
                           <div className="admin-request-head">
                             <div>
                               <div className="admin-request-title-row">
@@ -1226,7 +1287,7 @@ export default function AdminPanel({
                                   {item.email}
                                 </a>
                                 <span aria-hidden="true">·</span>
-                                <span>{item.interest || "General enquiry"}</span>
+                                <span>{item.interest || "General inquiry"}</span>
                                 <span aria-hidden="true">·</span>
                                 <span>Page: {item.sourcePage}</span>
                                 <span aria-hidden="true">·</span>
@@ -1268,6 +1329,34 @@ export default function AdminPanel({
                             <a href={replyHref} className="btn admin-btn-sm">
                               Reply via Email
                             </a>
+                            {item.status === "new" ? (
+                              <button
+                                type="button"
+                                className="btn ghost admin-btn-sm"
+                                disabled={isBusy}
+                                onClick={() => handleUpdateRequestStatus(item.id, "reviewed")}
+                              >
+                                Mark Reviewed
+                              </button>
+                            ) : item.status === "reviewed" ? (
+                              <button
+                                type="button"
+                                className="btn ghost admin-btn-sm"
+                                disabled={isBusy}
+                                onClick={() => handleUpdateRequestStatus(item.id, "archived")}
+                              >
+                                Archive
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                className="btn ghost admin-btn-sm"
+                                disabled={isBusy}
+                                onClick={() => handleUpdateRequestStatus(item.id, "new")}
+                              >
+                                Reopen
+                              </button>
+                            )}
                             <button
                               type="button"
                               className="btn ghost admin-btn-sm"
