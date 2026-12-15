@@ -91,13 +91,37 @@ interface StoredAdminCredential {
   createdAt: string;
 }
 
+type RequestStatus = "new" | "reviewed" | "archived";
+
+interface ContactRequestItem {
+  id: string;
+  name: string;
+  email: string;
+  interest: string;
+  message: string;
+  sourcePage: string;
+  status: RequestStatus;
+  adminNote: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+interface ContactManifest {
+  version: number;
+  requests: ContactRequestItem[];
+}
+
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 const TOKEN_TTL_MS = 24 * 60 * 60 * 1000;
 const MANIFEST_KEY = "_meta/site-media-manifest.json";
+const CONTACT_R2_KEY = "_meta/contact-requests.json";
 const AUTH_KEY = "_meta/admin-auth.json";
 const SESSION_SECRET_KEY = "_meta/session-secret.txt";
+const MAX_REQUESTS = 500;
 const SAFE_KEY_RE = /^[a-zA-Z0-9._/-]{1,240}$/;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const VALID_REQUEST_STATUSES = new Set<RequestStatus>(["new", "reviewed", "archived"]);
 
 const SITE_SLOT_DEFINITIONS: readonly SlotDefinition[] = [
   {
@@ -447,6 +471,91 @@ async function saveManifest(env: Env, manifest: MediaManifest): Promise<void> {
   });
 }
 
+function isValidRequestStatus(value: unknown): value is RequestStatus {
+  return typeof value === "string" && VALID_REQUEST_STATUSES.has(value as RequestStatus);
+}
+
+function validateContactSubmission(input: unknown):
+  | {
+      ok: true;
+      data: {
+        name: string;
+        email: string;
+        interest: string;
+        message: string;
+        sourcePage: string;
+      };
+    }
+  | {
+      ok: false;
+      error: string;
+    } {
+  if (!input || typeof input !== "object") {
+    return { ok: false, error: "Invalid request payload." };
+  }
+  const body = input as Record<string, unknown>;
+  const name = typeof body.name === "string" ? body.name.trim() : "";
+  const email = typeof body.email === "string" ? body.email.trim() : "";
+  const interest = typeof body.interest === "string" ? body.interest.trim().slice(0, 80) : "";
+  const message = typeof body.message === "string" ? body.message.trim() : "";
+  const rawSource = typeof body.sourcePage === "string" ? body.sourcePage.trim() : "/";
+  const sourcePage =
+    rawSource.startsWith("/") && !rawSource.startsWith("//") ? rawSource.slice(0, 120) : "/";
+
+  if (!name || name.length > 120) {
+    return { ok: false, error: "Please provide your name (up to 120 characters)." };
+  }
+  if (!email || email.length > 180 || !EMAIL_RE.test(email)) {
+    return { ok: false, error: "Please provide a valid email address." };
+  }
+  if (!message || message.length > 4000) {
+    return { ok: false, error: "Please include a message (up to 4,000 characters)." };
+  }
+
+  return {
+    ok: true,
+    data: { name, email, interest, message, sourcePage },
+  };
+}
+
+async function loadContactRequests(env: Env): Promise<ContactRequestItem[]> {
+  const obj = await getBucket(env).get(CONTACT_R2_KEY);
+  if (!obj) return [];
+  try {
+    const parsed = JSON.parse(await obj.text()) as Partial<ContactManifest>;
+    if (!parsed || typeof parsed !== "object" || !Array.isArray(parsed.requests)) {
+      return [];
+    }
+    return parsed.requests
+      .filter((item): item is ContactRequestItem => Boolean(item && typeof item.id === "string"))
+      .map((item) => ({
+        id: item.id,
+        name: typeof item.name === "string" ? item.name.slice(0, 120) : "",
+        email: typeof item.email === "string" ? item.email.slice(0, 180) : "",
+        interest: typeof item.interest === "string" ? item.interest.slice(0, 80) : "",
+        message: typeof item.message === "string" ? item.message.slice(0, 4000) : "",
+        sourcePage: typeof item.sourcePage === "string" ? item.sourcePage.slice(0, 120) : "/",
+        status: isValidRequestStatus(item.status) ? item.status : "new",
+        adminNote: typeof item.adminNote === "string" ? item.adminNote.slice(0, 1000) : "",
+        createdAt: typeof item.createdAt === "string" ? item.createdAt : new Date().toISOString(),
+        updatedAt: typeof item.updatedAt === "string" ? item.updatedAt : new Date().toISOString(),
+      }))
+      .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
+  } catch {
+    return [];
+  }
+}
+
+async function saveContactRequests(env: Env, requests: ContactRequestItem[]): Promise<void> {
+  const manifest: ContactManifest = {
+    version: 1,
+    requests: requests.slice(0, MAX_REQUESTS),
+  };
+  await getBucket(env).put(CONTACT_R2_KEY, JSON.stringify(manifest, null, 2), {
+    httpMetadata: { contentType: "application/json" },
+  });
+}
+
 function buildResolvedSlots(env: Env, manifest: MediaManifest) {
   const mediaMap = new Map(manifest.media.map((m) => [m.id, m]));
   const result: Record<string, unknown> = {};
@@ -547,6 +656,34 @@ export default {
           { slots: buildResolvedSlots(env, manifest) },
           200,
           { "Cache-Control": "no-store" }
+        );
+      }
+
+      // POST /api/contact
+      if (pathname === "/api/contact" && request.method === "POST") {
+        const body = await request.json().catch(() => null);
+        const validated = validateContactSubmission(body);
+        if (!validated.ok) {
+          return jsonResponse({ error: validated.error }, 400);
+        }
+        const existing = await loadContactRequests(env);
+        const now = new Date().toISOString();
+        const record: ContactRequestItem = {
+          id: crypto.randomUUID(),
+          name: validated.data.name,
+          email: validated.data.email,
+          interest: validated.data.interest,
+          message: validated.data.message,
+          sourcePage: validated.data.sourcePage,
+          status: "new",
+          adminNote: "",
+          createdAt: now,
+          updatedAt: now,
+        };
+        await saveContactRequests(env, [record, ...existing]);
+        return jsonResponse(
+          { ok: true, id: record.id, createdAt: record.createdAt },
+          201
         );
       }
 
@@ -660,11 +797,15 @@ export default {
 
       // GET /api/admin/dashboard
       if (pathname === "/api/admin/dashboard" && request.method === "GET") {
-        const manifest = await loadManifest(env);
+        const [manifest, requests] = await Promise.all([
+          loadManifest(env),
+          loadContactRequests(env),
+        ]);
         return jsonResponse(
           {
             slots: buildResolvedSlots(env, manifest),
             media: buildMediaList(env, manifest),
+            requests,
             storage: getStorageInfo(env),
           },
           200,
@@ -935,6 +1076,68 @@ export default {
           slots,
           media: buildMediaList(env, manifest),
         });
+      }
+
+      // GET /api/admin/requests
+      if (pathname === "/api/admin/requests" && request.method === "GET") {
+        const requests = await loadContactRequests(env);
+        return jsonResponse({ requests }, 200, { "Cache-Control": "no-store" });
+      }
+
+      // PATCH or DELETE /api/admin/requests/:id
+      if (pathname.startsWith("/api/admin/requests/")) {
+        const id = pathname.slice("/api/admin/requests/".length);
+        if (!UUID_RE.test(id)) {
+          return jsonResponse({ error: "Invalid enquiry ID." }, 400);
+        }
+
+        if (request.method === "PATCH") {
+          const body = (await request.json().catch(() => null)) as {
+            status?: unknown;
+            adminNote?: unknown;
+          } | null;
+
+          let nextStatus: RequestStatus | undefined;
+          if (body?.status !== undefined) {
+            if (!isValidRequestStatus(body.status)) {
+              return jsonResponse({ error: "Invalid enquiry status." }, 400);
+            }
+            nextStatus = body.status;
+          }
+          const nextAdminNote =
+            typeof body?.adminNote === "string" ? body.adminNote.trim().slice(0, 1000) : undefined;
+
+          if (nextStatus === undefined && nextAdminNote === undefined) {
+            return jsonResponse({ error: "No updates provided." }, 400);
+          }
+
+          const requests = await loadContactRequests(env);
+          const idx = requests.findIndex((item) => item.id === id);
+          if (idx === -1) {
+            return jsonResponse({ error: "Enquiry not found." }, 404);
+          }
+
+          const updated: ContactRequestItem = {
+            ...requests[idx],
+            status: nextStatus !== undefined ? nextStatus : requests[idx].status,
+            adminNote: nextAdminNote !== undefined ? nextAdminNote : requests[idx].adminNote,
+            updatedAt: new Date().toISOString(),
+          };
+          requests[idx] = updated;
+          await saveContactRequests(env, requests);
+          return jsonResponse({ request: updated, requests });
+        }
+
+        if (request.method === "DELETE") {
+          const requests = await loadContactRequests(env);
+          const idx = requests.findIndex((item) => item.id === id);
+          if (idx === -1) {
+            return jsonResponse({ error: "Enquiry not found." }, 404);
+          }
+          requests.splice(idx, 1);
+          await saveContactRequests(env, requests);
+          return jsonResponse({ requests });
+        }
       }
 
       return jsonResponse({ error: "Not found" }, 404);

@@ -6,6 +6,12 @@ import multer from "multer";
 import { R2MediaBinding, detectImageMime } from "./server/r2Storage.ts";
 import { SiteMediaStore, isValidSlotId } from "./server/mediaStore.ts";
 import {
+  ContactRequestStore,
+  isValidRequestStatus,
+  validateContactSubmission,
+  type RequestStatus,
+} from "./server/contactStore.ts";
+import {
   claimInitialAdmin,
   getAuthStatus,
   issueSessionToken,
@@ -21,6 +27,7 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 const storage = new R2MediaBinding();
 const mediaStore = new SiteMediaStore();
+const contactStore = new ContactRequestStore();
 
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -41,6 +48,25 @@ async function startServer(): Promise<void> {
       const slots = await mediaStore.getResolvedSlots(storage);
       res.setHeader("Cache-Control", "no-store");
       res.json({ slots });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Public: submit a contact / consultation enquiry for admins
+  app.post("/api/contact", async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const validated = validateContactSubmission(req.body);
+      if (!validated.ok) {
+        res.status(400).json({ error: validated.error });
+        return;
+      }
+      const created = await contactStore.createRequest(storage, validated.data);
+      res.status(201).json({
+        ok: true,
+        id: created.id,
+        createdAt: created.createdAt,
+      });
     } catch (err) {
       next(err);
     }
@@ -141,14 +167,16 @@ async function startServer(): Promise<void> {
     requireAdmin,
     async (_req: Request, res: Response, next: NextFunction) => {
       try {
-        const [slots, media] = await Promise.all([
+        const [slots, media, requests] = await Promise.all([
           mediaStore.getResolvedSlots(storage),
           mediaStore.listMedia(storage),
+          contactStore.listRequests(storage),
         ]);
         res.setHeader("Cache-Control", "no-store");
         res.json({
           slots,
           media,
+          requests,
           storage: storage.getStorageInfo(),
         });
       } catch (err) {
@@ -349,6 +377,94 @@ async function startServer(): Promise<void> {
           mediaStore.listMedia(storage),
         ]);
         res.json({ slot, slots, media });
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
+
+  // Protected: list submitted contact requests
+  app.get(
+    "/api/admin/requests",
+    requireAdmin,
+    async (_req: Request, res: Response, next: NextFunction) => {
+      try {
+        const requests = await contactStore.listRequests(storage);
+        res.setHeader("Cache-Control", "no-store");
+        res.json({ requests });
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
+
+  // Protected: update a contact request status or admin note
+  app.patch(
+    "/api/admin/requests/:id",
+    requireAdmin,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const id = String(req.params.id || "");
+        if (!UUID_RE.test(id)) {
+          res.status(400).json({ error: "Invalid enquiry ID." });
+          return;
+        }
+
+        let nextStatus: RequestStatus | undefined;
+        if (req.body?.status !== undefined) {
+          if (!isValidRequestStatus(req.body.status)) {
+            res.status(400).json({ error: "Invalid enquiry status." });
+            return;
+          }
+          nextStatus = req.body.status;
+        }
+
+        const nextAdminNote =
+          typeof req.body?.adminNote === "string" ? req.body.adminNote : undefined;
+
+        if (nextStatus === undefined && nextAdminNote === undefined) {
+          res.status(400).json({ error: "No updates provided." });
+          return;
+        }
+
+        const updated = await contactStore.updateRequest(storage, id, {
+          status: nextStatus,
+          adminNote: nextAdminNote,
+        });
+
+        if (!updated) {
+          res.status(404).json({ error: "Enquiry not found." });
+          return;
+        }
+
+        const requests = await contactStore.listRequests(storage);
+        res.json({ request: updated, requests });
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
+
+  // Protected: delete a contact request
+  app.delete(
+    "/api/admin/requests/:id",
+    requireAdmin,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const id = String(req.params.id || "");
+        if (!UUID_RE.test(id)) {
+          res.status(400).json({ error: "Invalid enquiry ID." });
+          return;
+        }
+
+        const deleted = await contactStore.deleteRequest(storage, id);
+        if (!deleted) {
+          res.status(404).json({ error: "Enquiry not found." });
+          return;
+        }
+
+        const requests = await contactStore.listRequests(storage);
+        res.json({ requests });
       } catch (err) {
         next(err);
       }

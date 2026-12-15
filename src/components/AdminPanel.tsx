@@ -33,6 +33,21 @@ export interface MediaAssetItem {
   usedBySlots: SiteSlotId[];
 }
 
+export type RequestStatus = "new" | "reviewed" | "archived";
+
+export interface ContactRequestItem {
+  id: string;
+  name: string;
+  email: string;
+  interest: string;
+  message: string;
+  sourcePage: string;
+  status: RequestStatus;
+  adminNote: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 interface StorageInfo {
   driver: "r2-binding" | "r2-s3" | "local-r2-emulator";
   bucketName: string;
@@ -89,6 +104,20 @@ function formatDate(iso: string): string {
   }
 }
 
+function formatDateTime(iso: string): string {
+  try {
+    return new Date(iso).toLocaleString(undefined, {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+    });
+  } catch {
+    return "";
+  }
+}
+
 export default function AdminPanel({
   initialSlots,
   onSlotsUpdated,
@@ -103,9 +132,10 @@ export default function AdminPanel({
   const [authError, setAuthError] = useState<string | null>(null);
   const [authSubmitting, setAuthSubmitting] = useState(false);
 
-  const [activeTab, setActiveTab] = useState<"slots" | "library">("slots");
+  const [activeTab, setActiveTab] = useState<"slots" | "library" | "requests">("slots");
   const [slots, setSlots] = useState<Record<SiteSlotId, ResolvedSiteSlot>>(initialSlots);
   const [media, setMedia] = useState<MediaAssetItem[]>([]);
+  const [requests, setRequests] = useState<ContactRequestItem[]>([]);
   const [storageInfo, setStorageInfo] = useState<StorageInfo | null>(null);
   const [busySlotId, setBusySlotId] = useState<SiteSlotId | null>(null);
   const [uploadingLibrary, setUploadingLibrary] = useState(false);
@@ -114,6 +144,16 @@ export default function AdminPanel({
   const [searchQuery, setSearchQuery] = useState("");
   const [usageFilter, setUsageFilter] = useState<"all" | "used" | "unused">("all");
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+
+  const [requestSearch, setRequestSearch] = useState("");
+  const [requestStatusFilter, setRequestStatusFilter] = useState<"all" | RequestStatus>("all");
+  const [refreshingRequests, setRefreshingRequests] = useState(false);
+  const [busyRequestId, setBusyRequestId] = useState<string | null>(null);
+  const [confirmDeleteRequestId, setConfirmDeleteRequestId] = useState<string | null>(null);
+  const [editingRequest, setEditingRequest] = useState<ContactRequestItem | null>(null);
+  const [requestStatusDraft, setRequestStatusDraft] = useState<RequestStatus>("new");
+  const [requestNoteDraft, setRequestNoteDraft] = useState("");
+  const [requestSaving, setRequestSaving] = useState(false);
 
   const [editingSlot, setEditingSlot] = useState<ResolvedSiteSlot | null>(null);
   const [slotEditAlt, setSlotEditAlt] = useState("");
@@ -198,11 +238,14 @@ export default function AdminPanel({
       if (Array.isArray(data.media)) {
         setMedia(data.media);
       }
+      if (Array.isArray(data.requests)) {
+        setRequests(data.requests);
+      }
       if (data.storage) {
         setStorageInfo(data.storage);
       }
     } catch {
-      showNotice("err", "Failed to load media library.");
+      showNotice("err", "Failed to load admin dashboard.");
     }
   }, [authFetch, onSlotsUpdated, showNotice, token]);
 
@@ -484,6 +527,108 @@ export default function AdminPanel({
     }
   }
 
+  async function refreshRequests() {
+    setRefreshingRequests(true);
+    try {
+      const res = await authFetch("/api/admin/requests");
+      const data = await res.json();
+      if (!res.ok) {
+        showNotice("err", data.error || "Could not refresh enquiries.");
+        return;
+      }
+      if (Array.isArray(data.requests)) {
+        setRequests(data.requests);
+      }
+    } catch {
+      showNotice("err", "Failed to load enquiries.");
+    } finally {
+      setRefreshingRequests(false);
+    }
+  }
+
+  async function handleUpdateRequestStatus(requestId: string, status: RequestStatus) {
+    setBusyRequestId(requestId);
+    try {
+      const res = await authFetch(`/api/admin/requests/${requestId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showNotice("err", data.error || "Could not update enquiry status.");
+        return;
+      }
+      if (Array.isArray(data.requests)) {
+        setRequests(data.requests);
+      }
+      showNotice("ok", `Marked enquiry as ${status}.`);
+    } catch {
+      showNotice("err", "Failed to update enquiry status.");
+    } finally {
+      setBusyRequestId(null);
+    }
+  }
+
+  function openRequestEditor(item: ContactRequestItem) {
+    setEditingRequest(item);
+    setRequestStatusDraft(item.status);
+    setRequestNoteDraft(item.adminNote);
+  }
+
+  async function handleSaveRequestEdit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editingRequest) return;
+    setRequestSaving(true);
+    try {
+      const res = await authFetch(`/api/admin/requests/${editingRequest.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          status: requestStatusDraft,
+          adminNote: requestNoteDraft,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showNotice("err", data.error || "Could not save enquiry note.");
+        return;
+      }
+      if (Array.isArray(data.requests)) {
+        setRequests(data.requests);
+      }
+      setEditingRequest(null);
+      showNotice("ok", "Saved enquiry details.");
+    } catch {
+      showNotice("err", "Failed to save enquiry details.");
+    } finally {
+      setRequestSaving(false);
+    }
+  }
+
+  async function handleDeleteRequest(requestId: string) {
+    setBusyRequestId(requestId);
+    try {
+      const res = await authFetch(`/api/admin/requests/${requestId}`, {
+        method: "DELETE",
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showNotice("err", data.error || "Could not delete enquiry.");
+        return;
+      }
+      setConfirmDeleteRequestId(null);
+      if (Array.isArray(data.requests)) {
+        setRequests(data.requests);
+      }
+      showNotice("ok", "Deleted enquiry.");
+    } catch {
+      showNotice("err", "Failed to delete enquiry.");
+    } finally {
+      setBusyRequestId(null);
+    }
+  }
+
   const slotList = useMemo(() => Object.values(slots), [slots]);
 
   const filteredMedia = useMemo(() => {
@@ -499,6 +644,26 @@ export default function AdminPanel({
       );
     });
   }, [media, searchQuery, usageFilter]);
+
+  const newRequestCount = useMemo(
+    () => requests.filter((item) => item.status === "new").length,
+    [requests]
+  );
+
+  const filteredRequests = useMemo(() => {
+    const q = requestSearch.trim().toLowerCase();
+    return requests.filter((item) => {
+      if (requestStatusFilter !== "all" && item.status !== requestStatusFilter) return false;
+      if (!q) return true;
+      return (
+        item.name.toLowerCase().includes(q) ||
+        item.email.toLowerCase().includes(q) ||
+        item.interest.toLowerCase().includes(q) ||
+        item.message.toLowerCase().includes(q) ||
+        item.adminNote.toLowerCase().includes(q)
+      );
+    });
+  }, [requests, requestSearch, requestStatusFilter]);
 
   const storageLabel = storageInfo?.r2Configured
     ? `Cloudflare R2 · ${storageInfo.bucketName}`
@@ -636,11 +801,14 @@ export default function AdminPanel({
           <>
             <div className="admin-hero-bar">
               <div>
-                <p className="eyebrow">Content & Media Control</p>
-                <h1>Site Images & R2 Library</h1>
+                <p className="eyebrow">Content & Admin Control</p>
+                <h1>
+                  {activeTab === "requests" ? "Client Enquiries" : "Site Images & R2 Library"}
+                </h1>
                 <p className="admin-lead">
-                  Upload, organize, edit, or replace any photograph on Nova Advisory Partners.
-                  Changes publish immediately to the live website.
+                  {activeTab === "requests"
+                    ? "Review incoming consultation requests from the website, update follow-up status, and keep internal team notes."
+                    : "Upload, organize, edit, or replace any photograph on Nova Advisory Partners. Changes publish immediately to the live website."}
                 </p>
               </div>
 
@@ -662,6 +830,16 @@ export default function AdminPanel({
                   onClick={() => setActiveTab("library")}
                 >
                   R2 Media Library ({media.length})
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === "requests"}
+                  className={`admin-tab ${activeTab === "requests" ? "active" : ""}`}
+                  onClick={() => setActiveTab("requests")}
+                >
+                  Enquiries ({requests.length}
+                  {newRequestCount > 0 ? ` · ${newRequestCount} new` : ""})
                 </button>
               </div>
             </div>
@@ -796,7 +974,7 @@ export default function AdminPanel({
                   );
                 })}
               </section>
-            ) : (
+            ) : activeTab === "library" ? (
               <section aria-label="Cloudflare R2 media library">
                 <div
                   className={`admin-dropzone ${dragTarget === "library" ? "drag-over" : ""}`}
@@ -970,7 +1148,173 @@ export default function AdminPanel({
                   </div>
                 )}
               </section>
-            )}
+            ) : activeTab === "requests" ? (
+              <section aria-label="Incoming client enquiries">
+                <div className="admin-library-toolbar">
+                  <input
+                    type="search"
+                    className="admin-search"
+                    placeholder="Search by sender, email, topic, or message…"
+                    value={requestSearch}
+                    onChange={(e) => setRequestSearch(e.target.value)}
+                  />
+                  <div className="admin-requests-controls">
+                    <div className="admin-filter-group">
+                      {(["all", "new", "reviewed", "archived"] as const).map((status) => (
+                        <button
+                          key={status}
+                          type="button"
+                          className={`admin-filter-btn ${requestStatusFilter === status ? "active" : ""}`}
+                          onClick={() => setRequestStatusFilter(status)}
+                        >
+                          {status === "all"
+                            ? "All"
+                            : status === "new"
+                              ? "New"
+                              : status === "reviewed"
+                                ? "Reviewed"
+                                : "Archived"}
+                        </button>
+                      ))}
+                    </div>
+                    <button
+                      type="button"
+                      className="btn ghost admin-btn-sm"
+                      disabled={refreshingRequests}
+                      onClick={refreshRequests}
+                    >
+                      {refreshingRequests ? "Refreshing…" : "Refresh"}
+                    </button>
+                  </div>
+                </div>
+
+                {filteredRequests.length === 0 ? (
+                  <div className="admin-empty-state">
+                    <h2>
+                      {requests.length === 0
+                        ? "No enquiries received yet"
+                        : "No matching enquiries"}
+                    </h2>
+                    <p>
+                      {requests.length === 0
+                        ? "Consultation messages submitted from the website contact form will appear here."
+                        : "Try clearing your search term or switching the status filter."}
+                    </p>
+                  </div>
+                ) : (
+                  <div className="admin-requests-list">
+                    {filteredRequests.map((item) => {
+                      const isBusy = busyRequestId === item.id;
+                      const replySubject = `Re: Consultation enquiry${item.interest ? ` — ${item.interest}` : ""}`;
+                      const replyHref = `mailto:${encodeURIComponent(item.email)}?subject=${encodeURIComponent(replySubject)}`;
+                      return (
+                        <article key={item.id} className="admin-request-card">
+                          <div className="admin-request-head">
+                            <div>
+                              <div className="admin-request-title-row">
+                                <h2>{item.name}</h2>
+                                <span className={`admin-request-status status-${item.status}`}>
+                                  {item.status === "new"
+                                    ? "New"
+                                    : item.status === "reviewed"
+                                      ? "Reviewed"
+                                      : "Archived"}
+                                </span>
+                              </div>
+                              <div className="admin-request-meta">
+                                <a href={replyHref} className="admin-request-email">
+                                  {item.email}
+                                </a>
+                                <span aria-hidden="true">·</span>
+                                <span>{item.interest || "General enquiry"}</span>
+                                <span aria-hidden="true">·</span>
+                                <span>Page: {item.sourcePage}</span>
+                                <span aria-hidden="true">·</span>
+                                <span>{formatDateTime(item.createdAt)}</span>
+                              </div>
+                            </div>
+
+                            <div className="admin-request-status-picker">
+                              <label htmlFor={`req-status-${item.id}`} className="admin-sr-only">
+                                Status for {item.name}
+                              </label>
+                              <select
+                                id={`req-status-${item.id}`}
+                                value={item.status}
+                                disabled={isBusy}
+                                onChange={(e) =>
+                                  handleUpdateRequestStatus(
+                                    item.id,
+                                    e.target.value as RequestStatus
+                                  )
+                                }
+                              >
+                                <option value="new">New</option>
+                                <option value="reviewed">Reviewed</option>
+                                <option value="archived">Archived</option>
+                              </select>
+                            </div>
+                          </div>
+
+                          <p className="admin-request-message">{item.message}</p>
+
+                          {item.adminNote && (
+                            <p className="admin-request-note">
+                              <strong>Admin Note:</strong> {item.adminNote}
+                            </p>
+                          )}
+
+                          <div className="admin-request-actions">
+                            <a href={replyHref} className="btn admin-btn-sm">
+                              Reply via Email
+                            </a>
+                            <button
+                              type="button"
+                              className="btn ghost admin-btn-sm"
+                              disabled={isBusy}
+                              onClick={() => openRequestEditor(item)}
+                            >
+                              {item.adminNote ? "Edit Note" : "Add Note"}
+                            </button>
+
+                            <div className="admin-request-delete-slot">
+                              {confirmDeleteRequestId === item.id ? (
+                                <div className="admin-confirm-row">
+                                  <button
+                                    type="button"
+                                    className="admin-btn-danger"
+                                    disabled={isBusy}
+                                    onClick={() => handleDeleteRequest(item.id)}
+                                  >
+                                    Confirm Delete
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="admin-link-muted"
+                                    onClick={() => setConfirmDeleteRequestId(null)}
+                                  >
+                                    Cancel
+                                  </button>
+                                </div>
+                              ) : (
+                                <button
+                                  type="button"
+                                  className="admin-link-danger"
+                                  disabled={isBusy}
+                                  onClick={() => setConfirmDeleteRequestId(item.id)}
+                                >
+                                  Delete
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        </article>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+            ) : null}
           </>
         )}
       </main>
@@ -1148,6 +1492,67 @@ export default function AdminPanel({
                 </button>
                 <button type="submit" className="btn admin-btn-sm" disabled={mediaSaving}>
                   {mediaSaving ? "Saving…" : "Save Changes"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Enquiry Note Modal */}
+      {editingRequest && (
+        <div
+          className="admin-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="editRequestTitle"
+        >
+          <div className="admin-modal">
+            <div className="admin-modal-head">
+              <h2 id="editRequestTitle">Enquiry from {editingRequest.name}</h2>
+              <button
+                type="button"
+                className="admin-modal-close"
+                onClick={() => setEditingRequest(null)}
+                aria-label="Close modal"
+              >
+                ×
+              </button>
+            </div>
+            <form onSubmit={handleSaveRequestEdit}>
+              <div className="admin-field">
+                <label htmlFor="reqModalStatus">Status</label>
+                <select
+                  id="reqModalStatus"
+                  value={requestStatusDraft}
+                  onChange={(e) => setRequestStatusDraft(e.target.value as RequestStatus)}
+                >
+                  <option value="new">New</option>
+                  <option value="reviewed">Reviewed</option>
+                  <option value="archived">Archived</option>
+                </select>
+              </div>
+              <div className="admin-field">
+                <label htmlFor="reqModalNote">Internal Admin Note</label>
+                <textarea
+                  id="reqModalNote"
+                  rows={4}
+                  value={requestNoteDraft}
+                  onChange={(e) => setRequestNoteDraft(e.target.value)}
+                  maxLength={1000}
+                  placeholder="Record follow-up actions, assigned partner, or call notes…"
+                />
+              </div>
+              <div className="admin-modal-actions">
+                <button
+                  type="button"
+                  className="btn ghost admin-btn-sm"
+                  onClick={() => setEditingRequest(null)}
+                >
+                  Cancel
+                </button>
+                <button type="submit" className="btn admin-btn-sm" disabled={requestSaving}>
+                  {requestSaving ? "Saving…" : "Save Details"}
                 </button>
               </div>
             </form>

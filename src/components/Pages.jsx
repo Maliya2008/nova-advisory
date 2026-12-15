@@ -195,6 +195,7 @@ function ContactSection({ initialInterest = "" }) {
     message: false,
   });
   const [feedback, setFeedback] = useState("");
+  const [feedbackKind, setFeedbackKind] = useState("ok");
   const [submitting, setSubmitting] = useState(false);
 
   const nameRef = useRef(null);
@@ -207,14 +208,17 @@ function ContactSection({ initialInterest = "" }) {
     }
   }, [initialInterest]);
 
-  function handleSubmit(e) {
+  async function handleSubmit(e) {
     e.preventDefault();
     const trimmedName = name.trim();
     const trimmedEmail = email.trim();
     const trimmedMessage = message.trim();
-    const okName = trimmedName.length > 0;
-    const okEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail);
-    const okMsg = trimmedMessage.length > 0;
+    const okName = trimmedName.length > 0 && trimmedName.length <= 120;
+    const okEmail =
+      trimmedEmail.length > 0 &&
+      trimmedEmail.length <= 180 &&
+      /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail);
+    const okMsg = trimmedMessage.length > 0 && trimmedMessage.length <= 4000;
 
     setInvalidFields({
       name: !okName,
@@ -223,9 +227,8 @@ function ContactSection({ initialInterest = "" }) {
     });
 
     if (!okName || !okEmail || !okMsg) {
-      setFeedback(
-        "Please complete the highlighted fields, then send again."
-      );
+      setFeedbackKind("err");
+      setFeedback("Please complete the highlighted fields, then send again.");
       if (!okName) nameRef.current?.focus();
       else if (!okEmail) emailRef.current?.focus();
       else msgRef.current?.focus();
@@ -233,33 +236,47 @@ function ContactSection({ initialInterest = "" }) {
     }
 
     setSubmitting(true);
-    const subject =
-      "Enquiry" + (interest ? " — " + interest : "") + " — " + trimmedName;
-    const body =
-      "Name: " +
-      trimmedName +
-      "\nEmail: " +
-      trimmedEmail +
-      (interest ? "\nInterested in: " + interest : "") +
-      "\n\n" +
-      trimmedMessage;
-    const href =
-      "mailto:hello@novaadvisory.lk?subject=" +
-      encodeURIComponent(subject) +
-      "&body=" +
-      encodeURIComponent(body);
+    setFeedback("");
+    setFeedbackKind("ok");
 
-    setFeedback(
-      "Your email app is opening with your message addressed to hello@novaadvisory.lk — just press send there to complete your enquiry. If nothing opens, email us directly at hello@novaadvisory.lk."
-    );
+    try {
+      const res = await fetch("/api/contact", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: trimmedName,
+          email: trimmedEmail,
+          interest,
+          message: trimmedMessage,
+          sourcePage: window.location.pathname || "/",
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setFeedbackKind("err");
+        setFeedback(
+          data.error ||
+            "Unable to send your enquiry right now. Please try again."
+        );
+        return;
+      }
 
-    window.setTimeout(() => {
-      window.location.href = href;
-    }, 450);
-
-    window.setTimeout(() => {
+      setName("");
+      setEmail("");
+      setInterest(initialInterest || "");
+      setMessage("");
+      setFeedbackKind("ok");
+      setFeedback(
+        "Thank you — your enquiry has been delivered to our team. We’ll be in touch shortly."
+      );
+    } catch {
+      setFeedbackKind("err");
+      setFeedback(
+        "Network error while sending your enquiry. Please try again or email hello@novaadvisory.lk."
+      );
+    } finally {
       setSubmitting(false);
-    }, 1800);
+    }
   }
 
   return (
@@ -318,8 +335,6 @@ function ContactSection({ initialInterest = "" }) {
         <div className="form-card" data-reveal="">
           <form
             id="contactForm"
-            action="mailto:hello@novaadvisory.lk"
-            method="get"
             noValidate={true}
             onSubmit={handleSubmit}
           >
@@ -336,6 +351,7 @@ function ContactSection({ initialInterest = "" }) {
                   type="text"
                   placeholder="Your name"
                   autoComplete="name"
+                  maxLength={120}
                   required={true}
                   aria-invalid={invalidFields.name ? "true" : "false"}
                   value={name}
@@ -361,6 +377,7 @@ function ContactSection({ initialInterest = "" }) {
                   type="email"
                   placeholder="Email address"
                   autoComplete="email"
+                  maxLength={180}
                   required={true}
                   aria-invalid={invalidFields.email ? "true" : "false"}
                   value={email}
@@ -403,6 +420,7 @@ function ContactSection({ initialInterest = "" }) {
                 id="fMessage"
                 name="message"
                 placeholder="Tell us what you're working toward…"
+                maxLength={4000}
                 required={true}
                 aria-invalid={invalidFields.message ? "true" : "false"}
                 value={message}
@@ -423,7 +441,7 @@ function ContactSection({ initialInterest = "" }) {
               disabled={submitting}
             >
               {submitting ? (
-                "Opening your email app…"
+                "Sending enquiry…"
               ) : (
                 <>
                   {"Send Message "}
@@ -435,7 +453,7 @@ function ContactSection({ initialInterest = "" }) {
             </button>
 
             <p
-              className={`form-feedback${feedback ? " show" : ""}`}
+              className={`form-feedback${feedback ? " show" : ""}${feedbackKind === "err" ? " err" : ""}`}
               id="formFeedback"
               aria-live="polite"
             >
