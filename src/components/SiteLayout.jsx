@@ -28,11 +28,18 @@ export function RouteLink({ href, onNavigate, className, children, ...rest }) {
 export function SiteLayout({ currentPath, onNavigate, children }) {
   const isServicesActive =
     currentPath === "/services" || currentPath.startsWith("/services/");
+  const isHome =
+    currentPath !== "/about" &&
+    currentPath !== "/services" &&
+    !currentPath.startsWith("/services/") &&
+    currentPath !== "/approach" &&
+    currentPath !== "/faq" &&
+    currentPath !== "/contact";
 
   return (
     <>
       <div id="top" aria-hidden="true" />
-      <header id="siteHeader">
+      <header id="siteHeader" className={isHome ? "on-hero" : undefined}>
         <div className="wrap nav">
           <RouteLink
             className="logo"

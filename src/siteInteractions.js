@@ -55,7 +55,7 @@ export function initializeSite() {
     );
     if (iconOpen) iconOpen.style.display = open ? "none" : "";
     if (iconClose) iconClose.style.display = open ? "" : "none";
-    if (open && header) header.classList.add("scrolled");
+    if (header) header.classList.toggle("scrolled", open || window.scrollY > 24);
   }
 
   function closeDrop() {
