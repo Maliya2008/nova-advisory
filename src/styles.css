@@ -36,12 +36,12 @@ header.scrolled{background:#F7F7EF;backdrop-filter:none;box-shadow:0 1px 0 var(-
 header.on-hero:not(.scrolled) .logo{text-shadow:0 1px 10px rgba(0,0,0,.45)}
 header.on-hero:not(.scrolled) .logo .word{color:#fff}
 header.on-hero:not(.scrolled) .logo .sub{color:rgba(255,255,255,.9)}
-header.on-hero:not(.scrolled) .nav-links{color:#fff;text-shadow:0 1px 10px rgba(0,0,0,.45)}
-header.on-hero:not(.scrolled) .nav-links>a.active,header.on-hero:not(.scrolled) .drop-btn.active{color:var(--lime)}
+header.on-hero:not(.scrolled) .nav-links{background:rgba(255,255,255,.86);border:1px solid rgba(255,255,255,.72);border-radius:999px;padding:6px 8px 6px 24px;box-shadow:0 10px 28px rgba(11,51,38,.14);color:var(--deep);text-shadow:none;gap:32px}
+header.on-hero:not(.scrolled) .nav-links>a.active,header.on-hero:not(.scrolled) .drop-btn.active{color:var(--forest)}
 header.on-hero:not(.scrolled) .drop-menu{text-shadow:none;color:var(--ink)}
-header.on-hero:not(.scrolled) .nav-links>a.btn{background:var(--lime);border-color:var(--lime);color:var(--deep);text-shadow:none}
-header.on-hero:not(.scrolled) .nav-links>a.btn:hover{background:#BEE56B}
-header.on-hero:not(.scrolled) .menu-btn{background:transparent;border-color:rgba(255,255,255,.55);color:#fff}
+header.on-hero:not(.scrolled) .nav-links>a.btn{background:var(--forest);border-color:var(--forest);color:#fff;text-shadow:none}
+header.on-hero:not(.scrolled) .nav-links>a.btn:hover{background:var(--deep)}
+header.on-hero:not(.scrolled) .menu-btn{background:rgba(255,255,255,.86);border-color:rgba(255,255,255,.72);color:var(--deep)}
 .nav{display:flex;align-items:center;justify-content:space-between;gap:24px;height:84px}
 .logo{display:flex;align-items:center;gap:10px;line-height:1}
 .logo svg{width:34px;height:34px;flex:none}
@@ -235,7 +235,7 @@ footer{background:#07261B;color:#B9CDBF}
 
 /* Responsive */
 @media(max-width:1080px){
-  .nav-links{gap:26px}
+  .nav-links,header.on-hero:not(.scrolled) .nav-links{gap:22px}
   .services-grid{grid-template-columns:1fr 1fr;gap:48px 0}
   .services-intro{grid-column:1/-1;padding-right:0;max-width:560px}
   .service:nth-of-type(2){border-left:0;padding-left:0}
