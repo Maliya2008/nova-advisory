@@ -42,27 +42,19 @@ export function SiteLayout({ currentPath, onNavigate, children }) {
       <header id="siteHeader" className={isHome ? "on-hero" : undefined}>
         <div className="wrap nav">
           <RouteLink
-            className="logo"
+            className="logo logo-brand"
             href="/"
             onNavigate={onNavigate}
             aria-label="Nova Advisory Partners — home"
           >
-            <svg viewBox="0 0 40 40" fill="none" aria-hidden="true">
-              <path
-                d="M33.5 6.5C20 7 9.5 13 7 26.5c-.7 3.8.2 6.5.2 6.5s2.7.9 6.5.2C27 30.7 33 20.2 33.5 6.5Z"
-                fill="#7FB93E"
-              />
-              <path
-                d="M8.5 31.5C13 22 20.5 14.5 30 9.5"
-                stroke="#164D39"
-                strokeWidth="2.2"
-                strokeLinecap="round"
-              />
-            </svg>
-            <span>
-              <span className="word">nova</span>
-              <span className="sub">advisory partners</span>
-            </span>
+            <img
+              src="/assets/aistudio/WhatsApp_Image_2026-12-16_at_08.22.58_ef059a63.png"
+              alt="Nova Advisory Partners — Empowering People. Transforming Organisations. Sustaining Futures."
+              width={668}
+              height={284}
+              loading="eager"
+              decoding="async"
+            />
           </RouteLink>
 
           <nav className="nav-links" aria-label="Main navigation">
