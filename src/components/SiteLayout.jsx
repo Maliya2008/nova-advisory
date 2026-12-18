@@ -323,8 +323,6 @@ export function SiteLayout({ currentPath, onNavigate, children }) {
             <div>
               <h3>Get in touch</h3>
               <p className="footer-contact" style={{ marginTop: "0" }}>
-                <a href="mailto:hello@novaadvisory.lk">hello@novaadvisory.lk</a>
-                <br />
                 71/1 Isipathanarama Road
                 <br />
                 Wattegedara, Maharagama

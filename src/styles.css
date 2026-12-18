@@ -44,10 +44,10 @@ header.on-hero:not(.scrolled) .drop-menu{text-shadow:none;color:var(--ink)}
 header.on-hero:not(.scrolled) .nav-links>a.btn{background:var(--forest);border-color:var(--forest);color:#fff;text-shadow:none}
 header.on-hero:not(.scrolled) .nav-links>a.btn:hover{background:var(--deep)}
 header.on-hero:not(.scrolled) .menu-btn{background:rgba(255,255,255,.86);border-color:rgba(255,255,255,.72);color:var(--deep)}
-.nav{display:flex;align-items:center;justify-content:space-between;gap:24px;height:84px}
+.nav{display:flex;align-items:center;justify-content:space-between;gap:24px;height:102px}
 .logo{display:flex;align-items:center;gap:10px;line-height:1}
 .logo-brand{flex:none;background:transparent;border:0;padding:0}
-.logo-brand img{display:block;height:60px;width:auto;max-width:min(220px,54vw);object-fit:contain;background:transparent;filter:brightness(1.12) contrast(1.08) saturate(1.2)}
+.logo-brand img{display:block;height:84px;width:auto;max-width:min(320px,60vw);object-fit:contain;background:transparent;filter:brightness(1.12) contrast(1.08) saturate(1.2)}
 .logo svg{width:34px;height:34px;flex:none}
 .logo .word{font-size:27px;font-weight:800;letter-spacing:-.04em;color:var(--deep)}
 .logo .sub{display:block;font-size:10.5px;font-weight:600;letter-spacing:.14em;color:var(--muted);margin-top:2px}
@@ -252,7 +252,7 @@ footer{background:#07261B;color:#B9CDBF}
 @media(max-width:900px){
   .nav-links{display:none}
   .menu-btn{display:flex}
-  .mobile-menu{display:none;position:absolute;top:76px;left:16px;right:16px;background:#fff;border:1px solid var(--border);border-radius:18px;box-shadow:0 30px 60px rgba(11,51,38,.2);padding:14px}
+  .mobile-menu{display:none;position:absolute;top:92px;left:16px;right:16px;background:#fff;border:1px solid var(--border);border-radius:18px;box-shadow:0 30px 60px rgba(11,51,38,.2);padding:14px}
   .mobile-menu.open{display:block;animation:mobileIn .3s ease}
   @keyframes mobileIn{from{opacity:0;transform:translateY(-10px)}to{opacity:1;transform:none}}
   .mobile-menu a{display:flex;justify-content:space-between;align-items:center;padding:15px 16px;border-radius:11px;font-weight:700;color:var(--deep);min-height:52px}
@@ -277,7 +277,7 @@ footer{background:#07261B;color:#B9CDBF}
   .footer-grid{grid-template-columns:1fr 1fr}
 }
 @media(max-width:600px){
-  .logo-brand img{height:46px}
+  .logo-brand img{height:64px}
   .hero-copy{padding:104px var(--pad) 128px}
   .hero h1{font-size:clamp(38px,10.5vw,52px);margin:16px 0 18px}
   .hero .lede{font-size:15.5px;line-height:1.65}
